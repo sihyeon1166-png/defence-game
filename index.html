@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>중세 성 360도 디펜스</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide 아이콘 로드 -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&family=Noto+Sans+KR:wght=300;400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            touch-action: none; /* 모바일 더블 탭 확대 방지 */
+            -webkit-user-select: none; /* 텍스트 선택 방지 */
+            user-select: none;
+            overflow: hidden;
+            background-color: #0b0f19;
+        }
+        .medieval-title {
+            font-family: 'Cinzel', 'Noto Sans KR', serif;
+        }
+        /* 컨트롤 레이어 터치 간섭 차단 */
+        .no-interaction {
+            pointer-events: none;
+        }
+        .yes-interaction {
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body class="w-full h-screen flex items-center justify-center relative text-white">
+
+    <!-- 1. 배경 분위기 (중세 성 테마의 암전 효과) -->
+    <div class="absolute inset-0 bg-radial-gradient from-slate-900 via-gray-950 to-black z-0"></div>
+
+    <!-- 2. 게임 메인 컨테이너 -->
+    <div class="relative w-full h-full flex flex-col items-center justify-center z-10 max-w-4xl mx-auto overflow-hidden">
+        
+        <!-- 게임 화면 Canvas -->
+        <canvas id="gameCanvas" class="w-full h-full bg-slate-950 shadow-2xl transition-all duration-300 border-gray-800 border-0 md:border-2 md:rounded-2xl cursor-crosshair"></canvas>
+
+        <!-- UI 1: 현재 게임 스탯 오버레이 (화면 상단) -->
+        <div id="gameUI" class="absolute top-4 left-4 right-4 flex flex-col gap-2 no-interaction z-20">
+            <!-- 레벨 및 경험치 바 -->
+            <div class="flex items-center justify-between bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl border border-yellow-600/30 w-full yes-interaction">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-yellow-500 font-bold uppercase tracking-wider">Level</span>
+                    <span id="uiLevel" class="text-xl font-black text-yellow-400 medieval-title">1</span>
+                </div>
+                <!-- 경험치 게이지 -->
+                <div class="flex-1 mx-4 h-3 bg-gray-900 rounded-full overflow-hidden border border-gray-800 relative">
+                    <div id="uiXpBar" class="h-full bg-gradient-to-r from-yellow-500 to-amber-400 w-0 transition-all duration-150"></div>
+                </div>
+                <div class="text-xs text-gray-400 font-mono">
+                    <span id="uiKills">0</span> Kills
+                </div>
+            </div>
+
+            <!-- 디테일 정보 (성 HP 및 스탯 정보) -->
+            <div class="flex justify-between items-start w-full gap-2">
+                <!-- 성 체력바 -->
+                <div class="bg-black/60 backdrop-blur-md p-3 rounded-xl border border-red-900/40 w-1/2 yes-interaction">
+                    <div class="flex justify-between text-xs font-bold text-red-400 mb-1">
+                        <span class="flex items-center gap-1"><i data-lucide="shield" class="w-3 h-3"></i> CASTLE HP</span>
+                        <span id="uiHpText">200/200</span>
+                    </div>
+                    <div class="w-full h-3 bg-gray-900 rounded-full overflow-hidden border border-gray-800">
+                        <div id="uiHpBar" class="h-full bg-gradient-to-r from-red-600 to-rose-500 w-full transition-all duration-150"></div>
+                    </div>
+                </div>
+
+                <!-- 플레이어 공격 스탯 요약 -->
+                <div class="bg-black/60 backdrop-blur-md p-2 rounded-xl border border-blue-900/40 text-[10px] flex flex-col gap-1 w-5/12 text-blue-300 font-mono yes-interaction">
+                    <div class="flex justify-between"><span>ATK (공격력):</span><span id="statAtk" class="font-bold text-white">5</span></div>
+                    <div class="flex justify-between"><span>SPD (투사속도):</span><span id="statSpd" class="font-bold text-white">100%</span></div>
+                    <div class="flex justify-between"><span>RNG (사거리):</span><span id="statRng" class="font-bold text-white">100%</span></div>
+                    <div class="flex justify-between"><span>SHOTS (발사수):</span><span id="statShots" class="font-bold text-white">1발</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- UI 2: 모바일/터치용 컨트롤러 오버레이 (화면 하단) -->
+        <div id="controllerUI" class="absolute bottom-6 left-6 right-6 flex justify-between items-end z-20 pointer-events-none">
+            <!-- 안내 텍스트 -->
+            <div class="bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-slate-700/40 text-xs text-slate-300 pointer-events-auto select-none">
+                🖱️ <span class="hidden md:inline">마우스 방향 조준 & 좌클릭 사격 (쿨타임 0.5초)</span>
+                <span class="md:hidden">화면 드래그 조준 & FIRE 버튼 사격</span>
+            </div>
+
+            <!-- 발사 버튼 영역 (우측 하단) -->
+            <div class="flex flex-col items-center gap-1">
+                <button id="fireButton" class="w-24 h-24 bg-gradient-to-tr from-red-700 to-orange-500 hover:from-red-600 hover:to-orange-400 active:scale-90 rounded-full border-4 border-yellow-500/80 shadow-[0_0_20px_rgba(239,68,68,0.5)] flex flex-col items-center justify-center pointer-events-auto touch-none transition-all select-none">
+                    <i data-lucide="crosshair" class="w-8 h-8 text-white animate-pulse"></i>
+                    <span class="text-xs text-white font-extrabold mt-1 uppercase tracking-wide">FIRE</span>
+                </button>
+                <span id="fireModeBadge" class="text-[9px] text-yellow-500 font-extrabold bg-yellow-950/80 px-2 py-0.5 rounded-full border border-yellow-500/30 select-none">단발 모드</span>
+            </div>
+        </div>
+
+        <!-- UI 3: 사운드 토글 버튼 (화면 우측 상단 근처) -->
+        <button id="soundToggle" class="absolute top-20 right-4 bg-black/60 border border-slate-700 p-2 rounded-lg text-gray-400 hover:text-white yes-interaction z-20">
+            <i id="soundIcon" data-lucide="volume-2" class="w-5 h-5"></i>
+        </button>
+
+    </div>
+
+    <!-- UI 4: 대기 / 게임오버 / 난이도 선택 메인 모달 -->
+    <div id="menuModal" class="absolute inset-0 bg-slate-950/95 backdrop-blur-lg flex items-center justify-center z-50 p-6 transition-all duration-300">
+        <div class="bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-yellow-600/50 rounded-2xl p-8 max-w-md w-full shadow-[0_0_50px_rgba(217,119,6,0.2)] text-center relative overflow-hidden">
+            
+            <!-- 중세 배경 문양 시각화 -->
+            <div class="absolute -right-16 -top-16 w-36 h-36 bg-yellow-600/5 rounded-full blur-2xl"></div>
+            <div class="absolute -left-16 -bottom-16 w-36 h-36 bg-red-600/5 rounded-full blur-2xl"></div>
+
+            <h1 class="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 via-amber-400 to-amber-600 medieval-title tracking-widest mb-2 flex items-center justify-center gap-2">
+                🛡️ CASTLE DEFENSE
+            </h1>
+            <p class="text-xs text-slate-400 tracking-wider mb-6">360도 전방위 중세 활잡이 디펜스</p>
+
+            <!-- 게임오버 성적 표시 레이어 (게임오버 시 활성화) -->
+            <div id="gameOverStats" class="hidden mb-6 p-4 bg-red-950/40 border border-red-900/60 rounded-xl text-left">
+                <div class="text-center font-bold text-red-500 text-lg mb-2">🏰 성이 무너졌습니다!</div>
+                <div class="grid grid-cols-2 gap-2 text-xs text-slate-300 font-mono">
+                    <div>최종 레벨:</div><div id="finalLevel" class="text-right text-yellow-400 font-bold">1</div>
+                    <div>처치한 적 수:</div><div id="finalKills" class="text-right text-white font-bold">0</div>
+                    <div>진행 시간:</div><div id="finalTime" class="text-right text-white font-bold">0초</div>
+                </div>
+            </div>
+
+            <!-- 디폴트 게임 룰 및 레벨업 시스템 테이블 토글 안내 -->
+            <div class="mb-6 text-left bg-slate-900/60 border border-slate-800 rounded-xl p-3 text-xs leading-relaxed text-slate-300">
+                <span class="text-yellow-400 font-bold">🏹 성주 가이드:</span> 마우스 커서 방향으로 화살을 발사하여 사방에서 몰려오는 적들을 처치하세요. 적을 처치하면 경험치를 얻고 자동으로 레벨이 오릅니다! 20레벨 달성 시 초당 8발 발사하는 전설의 연사 모드가 해금됩니다.
+            </div>
+
+            <!-- 난이도 선택 영역 -->
+            <div class="mb-8">
+                <label class="block text-xs font-bold text-yellow-500 mb-2 uppercase tracking-widest text-left">난이도 선택 (Select Difficulty)</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button data-difficulty="easy" class="diff-btn py-3 rounded-lg border border-slate-700 bg-slate-900/40 hover:bg-slate-800 hover:border-emerald-500 text-sm font-semibold transition-all">
+                        🟢 쉬움 <span class="block text-[9px] text-emerald-400">적 스탯 -20%</span>
+                    </button>
+                    <button data-difficulty="normal" class="diff-btn py-3 rounded-lg border-2 border-yellow-500 bg-yellow-950/20 text-yellow-400 text-sm font-bold transition-all">
+                        🟡 보통 <span class="block text-[9px] text-yellow-500">기본 스탯</span>
+                    </button>
+                    <button data-difficulty="hard" class="diff-btn py-3 rounded-lg border border-slate-700 bg-slate-900/40 hover:bg-slate-800 hover:border-orange-500 text-sm font-semibold transition-all">
+                        🟠 어려움 <span class="block text-[9px] text-orange-400">적 스탯 +20%</span>
+                    </button>
+                    <button data-difficulty="hell" class="diff-btn py-3 rounded-lg border border-slate-700 bg-slate-900/40 hover:bg-slate-800 hover:border-red-500 text-sm font-semibold transition-all">
+                        🔴 매우 어려움 <span class="block text-[9px] text-red-500">적 스탯 1.5배</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 게임 시작 버튼 -->
+            <button id="startGameBtn" class="w-full py-4 bg-gradient-to-r from-yellow-500 via-amber-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-slate-950 font-black tracking-widest text-lg rounded-xl shadow-lg transform active:scale-95 transition-all">
+                방어전 시작 ⚔️
+            </button>
+        </div>
+    </div>
+
+    <!-- UI 5: 레벨업 시각 알림 레이어 -->
+    <div id="levelUpAlert" class="absolute inset-0 bg-amber-500/10 pointer-events-none flex flex-col items-center justify-center opacity-0 transition-all duration-300 z-30">
+        <div class="scale-50 transition-all duration-300 text-center" id="levelUpAlertContent">
+            <h2 class="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 via-amber-400 to-yellow-600 medieval-title animate-bounce">LEVEL UP!</h2>
+            <p id="levelUpText" class="text-xl text-yellow-200 mt-2 font-bold drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]">공격력 증가!</p>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 성과 플레이어 스탯 커스텀 적용 영역
+        // =========================================================================
+        const GAME_CONFIG = {
+            // 성(Castle)에 관련된 초기값 설정
+            castle: {
+                maxHp: 200,            // 성의 기본 최대 체력
+                radius: 45             // 성의 크기 (반지름)
+            },
+            // 플레이어(Player/Archer) 공격 및 사격 속도 설정
+            player: {
+                baseDamage: 5,         // 기본 공격력
+                baseFireCooldown: 500  // 기본 발사 속도 (1초 -> 0.5초 = 500ms 딜레이)
+            },
+            // 적(Enemy)에 관련된 기본값 설정 (보통 난이도 기준)
+            enemy: {
+                hp: 6,                 // 기본 체력
+                speed: 1.2,            // 기본 이동 속도
+                damage: 10,            // 성벽 근접 시 타격당 데미지
+                radius: 12,            // 기본 크기
+                attackInterval: 1500   // 공격 주기
+            }
+        };
+
+        // Lucide 아이콘 초기화
+        lucide.createIcons();
+
+        // --- 오디오 효과음 생성기 (Web Audio API 사용) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let soundEnabled = true;
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const now = audioCtx.currentTime;
+            
+            if (type === 'fire') {
+                const bufferSize = audioCtx.sampleRate * 0.15;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1000, now);
+                filter.frequency.exponentialRampToValueAtTime(100, now + 0.15);
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                noise.start(now);
+            } 
+            else if (type === 'hit') {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(120, now);
+                osc.frequency.exponentialRampToValueAtTime(10, now + 0.1);
+                
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } 
+            else if (type === 'castle_damage') {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(80, now);
+                osc.frequency.linearRampToValueAtTime(30, now + 0.3);
+                
+                gain.gain.setValueAtTime(0.6, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            }
+            else if (type === 'levelup') {
+                const freqs = [261.63, 329.63, 392.00, 523.25];
+                freqs.forEach((freq, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                    
+                    gain.gain.setValueAtTime(0.2, now + idx * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.08 + 0.3);
+                    
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + idx * 0.08);
+                    osc.stop(now + idx * 0.08 + 0.3);
+                });
+            }
+        }
+
+        // 사운드 토글 관리
+        const soundToggleBtn = document.getElementById('soundToggle');
+        const soundIcon = document.getElementById('soundIcon');
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            if (soundEnabled) {
+                soundIcon.setAttribute('data-lucide', 'volume-2');
+                soundToggleBtn.classList.remove('text-red-500');
+                soundToggleBtn.classList.add('text-gray-400');
+            } else {
+                soundIcon.setAttribute('data-lucide', 'volume-x');
+                soundToggleBtn.classList.add('text-red-500');
+                soundToggleBtn.classList.remove('text-gray-400');
+            }
+            lucide.createIcons();
+        });
+
+
+        // --- 글로벌 게임 변수 및 상태 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 상태값 관리
+        let gameState = 'MENU'; 
+        let selectedDifficulty = 'normal';
+        let castleMaxHp = GAME_CONFIG.castle.maxHp;
+        let castleHp = GAME_CONFIG.castle.maxHp;
+        let playerXp = 0;
+        let playerMaxXp = 50; // 첫 레벨업 기준치를 100에서 50으로 낮춰서 초반 성장을 대폭 빠르게 변경!
+        let playerLevel = 1;
+        let killsCount = 0;
+        let gameTime = 0; 
+        let timerInterval = null;
+
+        // 마우스 및 터치 실시간 조준 벡터
+        let joystickVector = { x: 0, y: -1 }; 
+
+        // 사격 상태 체크 변수
+        const fireButton = document.getElementById('fireButton');
+        let isFireButtonHeld = false;
+        let lastFiredTime = 0;
+
+        // 난이도별 적 스탯 배율
+        const difficultyConfig = {
+            easy: { hpMult: 0.8, atkMult: 0.8, spdMult: 0.9 },
+            normal: { hpMult: 1.0, atkMult: 1.0, spdMult: 1.0 },
+            hard: { hpMult: 1.2, atkMult: 1.2, spdMult: 1.1 },
+            hell: { hpMult: 1.5, atkMult: 1.5, spdMult: 1.5 }
+        };
+
+        // --- 실시간 엔티티 리스트 ---
+        let arrows = [];
+        let enemies = [];
+        let particleEffects = [];
+        let castleRings = []; 
+        let screenShake = { duration: 0, intensity: 0 };
+
+        // 성 지름
+        const castleRadius = GAME_CONFIG.castle.radius;
+
+        // --- 난이도 선택 버튼 동적 처리 ---
+        const diffButtons = document.querySelectorAll('.diff-btn');
+        diffButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                diffButtons.forEach(b => {
+                    b.classList.remove('border-2', 'border-yellow-500', 'text-yellow-400', 'bg-yellow-950/20');
+                    b.classList.add('border', 'border-slate-700', 'bg-slate-900/40', 'text-white');
+                });
+                btn.classList.add('border-2', 'border-yellow-500', 'text-yellow-400', 'bg-yellow-950/20');
+                btn.classList.remove('border', 'border-slate-700', 'bg-slate-900/40', 'text-white');
+                selectedDifficulty = btn.getAttribute('data-difficulty');
+            });
+        });
+
+        // --- 캔버스 크기 제어 및 물리 반응 설정 ---
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+
+        // --- 마우스 실시간 조준 연산 로직 ---
+        function updateAimByCoordinates(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = clientX - rect.left;
+            const mouseY = clientY - rect.top;
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const dx = mouseX - centerX;
+            const dy = mouseY - centerY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance > 3) {
+                joystickVector = {
+                    x: dx / distance,
+                    y: dy / distance
+                };
+            }
+        }
+
+        // 1) PC: 마우스 움직임 감지하여 조준 조율
+        canvas.addEventListener('mousemove', (e) => {
+            if (gameState !== 'PLAYING') return;
+            updateAimByCoordinates(e.clientX, e.clientY);
+        });
+
+        // 2) PC: 캔버스 내부 좌클릭 시 실시간 연사 개시 및 사격 처리
+        canvas.addEventListener('mousedown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            isFireButtonHeld = true;
+            fireAction();
+        });
+
+        window.addEventListener('mouseup', () => {
+            isFireButtonHeld = false;
+        });
+
+        // 3) Mobile: 모바일 터치 드래그로 조명 및 실시간 조준
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const touch = e.touches[0];
+            updateAimByCoordinates(touch.clientX, touch.clientY);
+        }, { passive: true });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const touch = e.touches[0];
+            updateAimByCoordinates(touch.clientX, touch.clientY);
+        }, { passive: true });
+
+
+        // --- 발사 버튼 처리 (단발 및 20레벨 자동연사 수식 제어) ---
+        function fireAction() {
+            const now = Date.now();
+            
+            let fireDelay = (playerLevel >= 20) ? 125 : GAME_CONFIG.player.baseFireCooldown;
+
+            if (now - lastFiredTime >= fireDelay) {
+                spawnArrow();
+                lastFiredTime = now;
+            }
+        }
+
+        // 모바일 사격 버튼 바인딩
+        fireButton.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            isFireButtonHeld = true;
+            fireAction();
+        });
+
+        fireButton.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            isFireButtonHeld = true;
+            fireAction();
+        });
+
+        fireButton.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            isFireButtonHeld = false;
+        });
+
+
+        // --- 플레이어 레벨업 보상 시스템 수식 정의 ---
+        function getAttackMultiplier(lv) {
+            let count = 0;
+            if (lv >= 1) count++;
+            if (lv >= 6) count++;
+            if (lv >= 11) count++;
+            if (lv >= 16) count++;
+            return Math.pow(2, count - 1); // 1레벨(첫 적용) 시 배율 1배(기본값 5)로 출발
+        }
+
+        function getArrowSpeedMultiplier(lv) {
+            let count = 0;
+            if (lv >= 2) count++;
+            if (lv >= 7) count++;
+            if (lv >= 12) count++;
+            if (lv >= 17) count++;
+            return 1.0 + (count * 0.2);
+        }
+
+        function getArrowRangeMultiplier(lv) {
+            let count = 0;
+            if (lv >= 3) count++;
+            if (lv >= 8) count++;
+            if (lv >= 13) count++;
+            if (lv >= 18) count++;
+            return 1.0 + (count * 0.25);
+        }
+
+        function getMultiShotCount(lv) {
+            let count = 0;
+            if (lv >= 4) count++;
+            if (lv >= 9) count++;
+            if (lv >= 14) count++;
+            if (lv >= 19) count++;
+            return 1 + (count * 2);
+        }
+
+
+        // --- 화살 스폰 핵심 알고리즘 ---
+        function spawnArrow() {
+            playSound('fire');
+
+            const baseSpeed = 8;
+            const baseRange = 375;
+
+            const speed = baseSpeed * getArrowSpeedMultiplier(playerLevel);
+            const range = baseRange * getArrowRangeMultiplier(playerLevel);
+            
+            const damage = GAME_CONFIG.player.baseDamage * getAttackMultiplier(playerLevel);
+            const shots = getMultiShotCount(playerLevel);
+
+            const originX = canvas.width / 2;
+            const originY = canvas.height / 2;
+
+            const baseAngle = Math.atan2(joystickVector.y, joystickVector.x);
+
+            if (shots === 1) {
+                arrows.push({
+                    x: originX,
+                    y: originY,
+                    vx: joystickVector.x * speed,
+                    vy: joystickVector.y * speed,
+                    startX: originX,
+                    startY: originY,
+                    maxDistance: range,
+                    damage: damage,
+                    angle: baseAngle
+                });
+            } else {
+                // [수정 사항] 다중 발사 부채꼴 너비 각도(spreadAngle)와 간격 폭을 50% 수준으로 대폭 축소 (60도->30도, 12도->6도)
+                const spreadAngle = Math.min(30 * (Math.PI / 180), (shots - 1) * (6 * Math.PI / 180)); 
+                const angleStep = spreadAngle / (shots - 1);
+                const startAngle = baseAngle - spreadAngle / 2;
+
+                for (let i = 0; i < shots; i++) {
+                    const currentAngle = startAngle + (angleStep * i);
+                    arrows.push({
+                        x: originX,
+                        y: originY,
+                        vx: Math.cos(currentAngle) * speed,
+                        vy: Math.sin(currentAngle) * speed,
+                        startX: originX,
+                        startY: originY,
+                        maxDistance: range,
+                        damage: damage,
+                        angle: currentAngle
+                    });
+                }
+            }
+        }
+
+
+        // --- 적(Enemy) 관리 및 스폰 알고리즘 ---
+        function spawnEnemy() {
+            const angle = Math.random() * Math.PI * 2;
+            const distance = Math.max(canvas.width, canvas.height) / 1.5 + 50;
+
+            const spawnX = canvas.width / 2 + Math.cos(angle) * distance;
+            const spawnY = canvas.height / 2 + Math.sin(angle) * distance;
+
+            const diff = difficultyConfig[selectedDifficulty];
+            const waveMultiplier = 1.0 + (killsCount * 0.02) + (playerLevel * 0.05);
+
+            const typeRand = Math.random();
+            let type = 'soldier';
+            let color = '#ea580c'; 
+            let enemyHp = GAME_CONFIG.enemy.hp * diff.hpMult * waveMultiplier;
+            let enemySpeed = GAME_CONFIG.enemy.speed * diff.spdMult * (1 + (Math.random() * 0.2 - 0.1));
+            let radius = GAME_CONFIG.enemy.radius;
+
+            if (typeRand < 0.25) {
+                type = 'scout'; 
+                color = '#e11d48'; 
+                enemyHp *= 0.6;
+                enemySpeed *= 1.4;
+                radius = GAME_CONFIG.enemy.radius * 0.8;
+            } else if (typeRand > 0.85) {
+                type = 'brute'; 
+                color = '#7f1d1d'; 
+                enemyHp *= 2.2;
+                enemySpeed *= 0.7;
+                radius = GAME_CONFIG.enemy.radius * 1.3;
+            }
+
+            enemies.push({
+                x: spawnX,
+                y: spawnY,
+                hp: enemyHp,
+                maxHp: enemyHp,
+                speed: enemySpeed,
+                damage: GAME_CONFIG.enemy.damage * diff.atkMult * waveMultiplier,
+                radius: radius,
+                color: color,
+                type: type,
+                lastAttackTime: 0,
+                attackInterval: GAME_CONFIG.enemy.attackInterval
+            });
+        }
+
+
+        // --- 폭발 파티클 이펙트 ---
+        function createExplosion(x, y, color, size = 15) {
+            for (let i = 0; i < size; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 4 + 1;
+                particleEffects.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: Math.random() * 3 + 1,
+                    color: color,
+                    alpha: 1,
+                    decay: Math.random() * 0.03 + 0.02
+                });
+            }
+        }
+
+
+        // --- 경험치 획득 및 레벨업 판정 ---
+        function gainXp(amount) {
+            if (playerLevel >= 20) return; 
+
+            playerXp += amount;
+            if (playerXp >= playerMaxXp) {
+                playerXp -= playerMaxXp;
+                playerLevel++;
+                
+                // 레벨업 난이도를 훨씬 쉽게 하기 위해 스케일 증가량 대폭 완화!
+                // 기존: playerMaxXp * 1.25 + 50  =>  변경: playerMaxXp * 1.1 + 25
+                playerMaxXp = Math.floor(playerMaxXp * 1.05 + 12);
+
+                playSound('levelup');
+                triggerLevelUpAlert();
+
+                if (playerLevel === 5 || playerLevel === 10 || playerLevel === 15) {
+                    castleMaxHp = Math.floor(castleMaxHp * 1.2);
+                    castleHp = Math.min(castleMaxHp, castleHp + Math.floor(castleMaxHp * 0.3));
+                    castleRings.push({ radius: castleRadius, maxRadius: castleRadius * 2.5, color: 'rgba(16, 185, 129, 0.6)', width: 6 });
+                }
+
+                updateStatsUI();
+            }
+        }
+
+
+        // --- 레벨업 성과 전면 알림 창 연출 ---
+        function triggerLevelUpAlert() {
+            const alertBg = document.getElementById('levelUpAlert');
+            const alertContent = document.getElementById('levelUpAlertContent');
+            const levelUpText = document.getElementById('levelUpText');
+
+            let rewardMsg = '';
+            if ([1, 6, 11, 16].includes(playerLevel)) rewardMsg = '⚔️ 화살 파괴력 200% 증가!';
+            else if ([2, 7, 12, 17].includes(playerLevel)) rewardMsg = '⚡ 투사체 탄속 20% 증가!';
+            else if ([3, 8, 13, 18].includes(playerLevel)) rewardMsg = '🏹 화살 한계 사거리 25% 연장!';
+            else if ([4, 9, 14, 19].includes(playerLevel)) rewardMsg = '✨ 한 번에 발사되는 화살 2발 추가!';
+            else if ([5, 10, 15].includes(playerLevel)) rewardMsg = '🛡️ 성의 최대 체력 20% 증가 및 HP 30% 회복!';
+            else if (playerLevel === 20) {
+                rewardMsg = '🔥 전설의 연사 모드 개방! (초당 8발 난사)';
+                document.getElementById('fireModeBadge').innerText = '초고속 연사 모드 활성 (초당 8발)';
+                document.getElementById('fireModeBadge').classList.add('bg-red-950', 'border-red-500', 'text-red-400');
+            } else {
+                rewardMsg = '📈 기본 능력이 대폭 향상되었습니다!';
+            }
+
+            levelUpText.innerText = `[${playerLevel}레벨 달성] ${rewardMsg}`;
+
+            alertBg.classList.remove('opacity-0');
+            alertBg.classList.add('opacity-100');
+            alertContent.classList.remove('scale-50');
+            alertContent.classList.add('scale-100');
+
+            setTimeout(() => {
+                alertBg.classList.remove('opacity-100');
+                alertBg.classList.add('opacity-0');
+                alertContent.classList.remove('scale-100');
+                alertContent.classList.add('scale-50');
+            }, 2500);
+        }
+
+
+        // --- UI 정보 패널 동기화 ---
+        function updateStatsUI() {
+            document.getElementById('uiLevel').innerText = playerLevel;
+            document.getElementById('uiKills').innerText = killsCount;
+            
+            const xpPct = (playerXp / playerMaxXp) * 100;
+            document.getElementById('uiXpBar').style.width = `${xpPct}%`;
+
+            const hpPct = Math.max(0, (castleHp / castleMaxHp) * 100);
+            document.getElementById('uiHpBar').style.width = `${hpPct}%`;
+            document.getElementById('uiHpText').innerText = `${castleHp}/${castleMaxHp}`;
+
+            const currentDmg = GAME_CONFIG.player.baseDamage * getAttackMultiplier(playerLevel);
+            document.getElementById('statAtk').innerText = `${currentDmg.toLocaleString()}`;
+            
+            document.getElementById('statSpd').innerText = `${Math.round(getArrowSpeedMultiplier(playerLevel) * 100)}%`;
+            document.getElementById('statRng').innerText = `${Math.round(getArrowRangeMultiplier(playerLevel) * 100)}%`;
+            document.getElementById('statShots').innerText = `${getMultiShotCount(playerLevel)}발`;
+        }
+
+
+        // --- 성 피격 처리 및 화면 셰이크 연쇄 반응 ---
+        function damageCastle(amount) {
+            castleHp = Math.max(0, castleHp - Math.round(amount));
+            playSound('castle_damage');
+            
+            castleRings.push({ radius: 10, maxRadius: castleRadius + 10, color: 'rgba(239, 68, 68, 0.4)', width: 4 });
+            screenShake = { duration: 15, intensity: 8 };
+
+            updateStatsUI();
+
+            if (castleHp <= 0) {
+                endGame();
+            }
+        }
+
+
+        // --- 게임 시작 수순 정의 ---
+        function startNewGame() {
+            document.getElementById('menuModal').classList.add('opacity-0', 'pointer-events-none');
+            
+            gameState = 'PLAYING';
+            castleMaxHp = GAME_CONFIG.castle.maxHp;
+            castleHp = GAME_CONFIG.castle.maxHp;
+            playerXp = 0;
+            playerMaxXp = 50; // 게임 초기화 시에도 첫 레벨업 기준치를 50으로 변경
+            playerLevel = 1;
+            killsCount = 0;
+            gameTime = 0;
+
+            arrows = [];
+            enemies = [];
+            particleEffects = [];
+            castleRings = [];
+
+            joystickVector = { x: 0, y: -1 }; 
+            
+            document.getElementById('fireModeBadge').innerText = '단발 모드';
+            document.getElementById('fireModeBadge').classList.remove('bg-red-950', 'border-red-500', 'text-red-400');
+            document.getElementById('fireModeBadge').classList.add('bg-yellow-950', 'border-yellow-500', 'text-yellow-400');
+
+            updateStatsUI();
+
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (gameState === 'PLAYING') {
+                    gameTime++;
+                }
+            }, 1000);
+        }
+
+
+        // --- 게임 종료(오버) 루틴 ---
+        function endGame() {
+            gameState = 'GAMEOVER';
+            if (timerInterval) clearInterval(timerInterval);
+
+            document.getElementById('finalLevel').innerText = playerLevel;
+            document.getElementById('finalKills').innerText = killsCount;
+            document.getElementById('finalTime').innerText = `${gameTime}초`;
+
+            document.getElementById('gameOverStats').classList.remove('hidden');
+            document.getElementById('menuModal').classList.remove('opacity-0', 'pointer-events-none');
+        }
+
+        // 방어 시작 버튼 바인딩
+        document.getElementById('startGameBtn').addEventListener('click', () => {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            startNewGame();
+        });
+
+
+        // --- 적 스폰 및 타임 관리 루프 ---
+        let lastEnemySpawnTime = 0;
+
+        function updateGameEntities() {
+            const now = Date.now();
+
+            // 1. 만레벨 자동 연발 지속 홀드 처리
+            if (isFireButtonHeld && playerLevel >= 20) {
+                fireAction();
+            }
+
+            // 2. 적 주기적 소환 알고리즘 (레벨과 난이도에 비례해 스폰 빈도 증가)
+            let spawnInterval = 2000; 
+            if (selectedDifficulty === 'easy') spawnInterval = 2500;
+            else if (selectedDifficulty === 'hard') spawnInterval = 1600;
+            else if (selectedDifficulty === 'hell') spawnInterval = 1100;
+
+            spawnInterval = Math.max(400, spawnInterval - (playerLevel * 60) - (killsCount * 3));
+
+            if (now - lastEnemySpawnTime > spawnInterval) {
+                spawnEnemy();
+                lastEnemySpawnTime = now;
+            }
+
+            // 3. 투사체(화살) 이동 처리 및 사거리 소멸 연출
+            for (let i = arrows.length - 1; i >= 0; i--) {
+                const arrow = arrows[i];
+                arrow.x += arrow.vx;
+                arrow.y += arrow.vy;
+
+                const traveled = Math.sqrt(Math.pow(arrow.x - arrow.startX, 2) + Math.pow(arrow.y - arrow.startY, 2));
+                if (traveled >= arrow.maxDistance) {
+                    createExplosion(arrow.x, arrow.y, '#f59e0b', 3);
+                    arrows.splice(i, 1);
+                }
+            }
+
+            // 4. 사방 적들의 추적 기동 처리 (화면 중앙 성 방향)
+            const castleX = canvas.width / 2;
+            const castleY = canvas.height / 2;
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i];
+                const dx = castleX - enemy.x;
+                const dy = castleY - enemy.y;
+                const distToCastle = Math.sqrt(dx * dx + dy * dy);
+
+                if (distToCastle <= castleRadius + enemy.radius) {
+                    if (now - enemy.lastAttackTime > enemy.attackInterval) {
+                        damageCastle(enemy.damage);
+                        enemy.lastAttackTime = now;
+                    }
+                } else {
+                    enemy.x += (dx / distToCastle) * enemy.speed;
+                    enemy.y += (dy / distToCastle) * enemy.speed;
+                }
+            }
+
+            // 5. 화살과 적들의 정확한 2D 서클 충돌 감지 처리
+            for (let i = arrows.length - 1; i >= 0; i--) {
+                const arrow = arrows[i];
+                let arrowRemoved = false;
+
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const enemy = enemies[j];
+                    const hitDx = arrow.x - enemy.x;
+                    const hitDy = arrow.y - enemy.y;
+                    const hitDistance = Math.sqrt(hitDx * hitDx + hitDy * hitDy);
+
+                    if (hitDistance <= enemy.radius + 4) { 
+                        playSound('hit');
+                        enemy.hp -= arrow.damage;
+
+                        createExplosion(arrow.x, arrow.y, '#ea580c', 5);
+                        arrowRemoved = true;
+
+                        if (enemy.hp <= 0) {
+                            createExplosion(enemy.x, enemy.y, enemy.color, 15);
+                            enemies.splice(j, 1);
+                            killsCount++;
+                            
+                            // 적 처치 시 획득 경험치 대폭 상향!
+                            // 일반: 10 -> 15 | 정찰병: 12 -> 20 | 거한: 25 -> 40
+                            let xpAward = 15;
+                            if (enemy.type === 'scout') xpAward = 20;
+                            if (enemy.type === 'brute') xpAward = 40;
+                            gainXp(xpAward);
+                        }
+                        break;
+                    }
+                }
+
+                if (arrowRemoved) {
+                    arrows.splice(i, 1);
+                }
+            }
+
+            // 6. 파티클 이펙트 무브
+            for (let i = particleEffects.length - 1; i >= 0; i--) {
+                const p = particleEffects[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= p.decay;
+                if (p.alpha <= 0) {
+                    particleEffects.splice(i, 1);
+                }
+            }
+
+            // 7. 파장 링 확장 수명 처리
+            for (let i = castleRings.length - 1; i >= 0; i--) {
+                const r = castleRings[i];
+                r.radius += (r.maxRadius - r.radius) * 0.1;
+                if (Math.abs(r.radius - r.maxRadius) < 1) {
+                    castleRings.splice(i, 1);
+                }
+            }
+
+            if (screenShake.duration > 0) {
+                screenShake.duration--;
+            }
+        }
+
+
+        // --- Canvas 렌더링 엔진 (프레임 드로우) ---
+        function drawGame() {
+            ctx.save();
+            if (screenShake.duration > 0) {
+                const shakeX = (Math.random() - 0.5) * screenShake.intensity;
+                const shakeY = (Math.random() - 0.5) * screenShake.intensity;
+                ctx.translate(shakeX, shakeY);
+            }
+
+            ctx.fillStyle = '#0b0f19';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            const gridSize = 50;
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+
+            const glowGrd = ctx.createRadialGradient(centerX, centerY, 10, centerX, centerY, 300);
+            glowGrd.addColorStop(0, 'rgba(30, 41, 59, 0.4)');
+            glowGrd.addColorStop(1, 'rgba(11, 15, 25, 0)');
+            ctx.fillStyle = glowGrd;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 300, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (gameState === 'PLAYING') {
+                ctx.beginPath();
+                ctx.strokeStyle = 'rgba(234, 179, 8, 0.15)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([8, 4]);
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(centerX + joystickVector.x * 300, centerY + joystickVector.y * 300);
+                ctx.stroke();
+                ctx.setLineDash([]); 
+            }
+
+            castleRings.forEach(r => {
+                ctx.beginPath();
+                ctx.strokeStyle = r.color;
+                ctx.lineWidth = r.width || 3;
+                ctx.arc(centerX, centerY, r.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            });
+
+            ctx.fillStyle = '#1e293b'; 
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, castleRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#334155';
+            const towerCount = 8;
+            for (let i = 0; i < towerCount; i++) {
+                const angle = (i * Math.PI * 2) / towerCount;
+                const tx = centerX + Math.cos(angle) * castleRadius;
+                const ty = centerY + Math.sin(angle) * castleRadius;
+                
+                ctx.beginPath();
+                ctx.arc(tx, ty, 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = '#475569';
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, castleRadius - 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            const aimAngle = Math.atan2(joystickVector.y, joystickVector.x);
+            ctx.rotate(aimAngle);
+
+            ctx.fillStyle = '#f59e0b'; 
+            ctx.beginPath();
+            ctx.arc(0, 0, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(10, 0, 12, -Math.PI / 3, Math.PI / 3);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(10 + Math.cos(-Math.PI / 3) * 12, Math.sin(-Math.PI / 3) * 12);
+            ctx.lineTo(10 + Math.cos(Math.PI / 3) * 12, Math.sin(Math.PI / 3) * 12);
+            ctx.stroke();
+
+            ctx.restore();
+
+            enemies.forEach(enemy => {
+                ctx.save();
+                ctx.translate(enemy.x, enemy.y);
+
+                const enemyAngle = Math.atan2(centerY - enemy.y, centerX - enemy.x);
+                ctx.rotate(enemyAngle);
+
+                ctx.fillStyle = enemy.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                if (enemy.type === 'brute') {
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(enemy.radius - 2, -10, 5, 20);
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.beginPath();
+                    ctx.arc(enemy.radius + 3, 0, 6, -Math.PI / 2, Math.PI / 2);
+                    ctx.fill();
+                } else if (enemy.type === 'soldier') {
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.fillRect(enemy.radius - 2, -12, 3, 10); 
+                } else if (enemy.type === 'scout') {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(enemy.radius - 2, -6, 2, 4);
+                    ctx.fillRect(enemy.radius - 2, 2, 2, 4);
+                }
+
+                ctx.restore();
+
+                if (enemy.hp < enemy.maxHp) {
+                    const barWidth = enemy.radius * 2;
+                    const barHeight = 4;
+                    const hpPct = Math.max(0, enemy.hp / enemy.maxHp);
+                    
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(enemy.x - enemy.radius, enemy.y - enemy.radius - 10, barWidth, barHeight);
+                    
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(enemy.x - enemy.radius, enemy.y - enemy.radius - 10, barWidth * hpPct, barHeight);
+                }
+            });
+
+            arrows.forEach(arrow => {
+                ctx.save();
+                ctx.translate(arrow.x, arrow.y);
+                ctx.rotate(arrow.angle);
+
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(-15, 0);
+                ctx.lineTo(5, 0);
+                ctx.stroke();
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.moveTo(5, -4);
+                ctx.lineTo(13, 0);
+                ctx.lineTo(5, 4);
+                ctx.fill();
+
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.moveTo(-15, 0);
+                ctx.lineTo(-20, -3);
+                ctx.lineTo(-17, 0);
+                ctx.lineTo(-20, 3);
+                ctx.fill();
+
+                ctx.restore();
+            });
+
+            particleEffects.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            ctx.restore(); 
+        }
+
+
+        // --- 메인 애니메이션 루프 제어 (60FPS 정합화) ---
+        function mainGameLoop() {
+            if (gameState === 'PLAYING') {
+                updateGameEntities();
+            }
+            
+            drawGame();
+            requestAnimationFrame(mainGameLoop);
+        }
+
+        window.onload = function () {
+            mainGameLoop();
+        };
+    </script>
+</body>
+</html>
